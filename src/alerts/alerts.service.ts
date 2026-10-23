@@ -9,7 +9,6 @@ import { AlertChannel } from './type/alert-channel.type.js';
 @Injectable()
 export class AlertsService {
   sendAlert(input: AlertInput): AlertStatus {
-    let sender;
     switch (input.channel) {
       case AlertChannel.Email:
         return new EmailSender().send(input);

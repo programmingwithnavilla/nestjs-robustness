@@ -3,7 +3,7 @@ import { AlertSender, AlertSenderFor } from '../type/alert-sender.type.js';
 import { AlertStatus } from '../type/alert-status.type.js';
 
 export class SmsSender implements AlertSender<AlertChannel.Sms> {
-  channel: AlertChannel.Sms;
+  readonly channel: AlertChannel.Sms;
 
   send(input: AlertSenderFor<AlertChannel.Sms>): AlertStatus {
     console.log('input: AlertSenderFor', input);
