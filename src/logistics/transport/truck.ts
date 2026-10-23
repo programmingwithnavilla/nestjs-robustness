@@ -5,7 +5,7 @@ export class Truck {
     input: Pick<DeliveryInput, 'cargo' | 'destination'>,
   ): DeliveryResult {
     return {
-      transport: 'truk',
+      transport: 'truck',
       cargo: input.cargo,
       destination: input.destination,
       status: 'scheduled',

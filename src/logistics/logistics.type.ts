@@ -7,7 +7,7 @@ export interface DeliveryInput {
 }
 
 export interface DeliveryResult {
-  transport: 'truk' | 'ship';
+  transport: 'truck' | 'ship';
   cargo: string;
   destination: string;
   status: 'scheduled';
