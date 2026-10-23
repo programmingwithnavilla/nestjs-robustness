@@ -1,11 +1,11 @@
-import { AlertInput, AlertResult, AlertStatus } from '../type/alert.types.js';
+import { AlertChannel } from '../type/alert-channel.type.js';
+import { AlertSender, AlertSenderFor } from '../type/alert-sender.type.js';
+import { AlertStatus } from '../type/alert-status.type.js';
 
-export class PushSender {
-  send(input: AlertInput): AlertResult {
-    return {
-      channel: 'push',
-      recipient: input.recipient,
-      status: AlertStatus.Accepted,
-    };
+export class PushSender implements AlertSender<AlertChannel.Push> {
+  channel: AlertChannel.Push;
+
+  send(input: AlertSenderFor<AlertChannel.Push>): AlertStatus {
+    return AlertStatus.Accepted;
   }
 }

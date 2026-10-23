@@ -1,11 +1,12 @@
-import { AlertInput, AlertResult, AlertStatus } from '../type/alert.types.js';
+import { AlertChannel } from '../type/alert-channel.type.js';
+import { AlertSenderFor, AlertSender } from '../type/alert-sender.type.js';
+import { AlertStatus } from '../type/alert-status.type.js';
 
-export class EmailSender {
-  send(input: AlertInput): AlertResult {
-    return {
-      channel: 'email',
-      recipient: input.recipient,
-      status: AlertStatus.Accepted,
-    };
+export class EmailSender implements AlertSender<AlertChannel.Email> {
+  channel: AlertChannel.Email;
+
+  send(input: AlertSenderFor<AlertChannel.Email>): AlertStatus {
+    console.log('input', input);
+    return AlertStatus.Accepted;
   }
 }

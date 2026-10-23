@@ -1,19 +1,21 @@
-export type AlertChannel = 'email' | 'sms' | 'push';
+import { AlertChannel } from './alert-channel.type.js';
 
-export enum AlertStatus {
-  Accepted = 'accepted',
-  Rejected = 'rejected',
-  Delivered = 'delivered',
-}
-
-export interface AlertInput {
-  channel: AlertChannel;
+export type EmailInput = Readonly<{
+  channel: AlertChannel.Email;
   recipient: string;
+  subject: string;
   message: string;
-}
-
-export interface AlertResult {
-  channel: AlertChannel;
+}>;
+export type SmsInput = Readonly<{
+  channel: AlertChannel.Sms;
+  message: string;
   recipient: string;
-  status: AlertStatus.Accepted;
-}
+}>;
+export type PushInput = Readonly<{
+  channel: AlertChannel.Push;
+  recipient: string;
+  title: string;
+  message: string;
+}>;
+
+export type AlertInput = EmailInput | SmsInput | PushInput;
