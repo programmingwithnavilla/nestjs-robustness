@@ -2,9 +2,9 @@ import { DeliveryResult } from '../logistics.type.js';
 import { Transport, TransportInput } from '../transport/transport.interface.js';
 
 export abstract class LogisticsCreator {
-  protected abstract createDelivery(): Transport;
+  protected abstract createTransport(): Transport;
 
   planDelivery(input: TransportInput): DeliveryResult {
-    return this.createDelivery().delivery(input);
+    return this.createTransport().delivery(input);
   }
 }

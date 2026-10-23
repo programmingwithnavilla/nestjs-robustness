@@ -10,4 +10,9 @@ export class LogisticsController {
   createDelivery(@Body() dto: CreateDeliveryDto): DeliveryResult {
     return this.logisticsService.createDelivery(dto);
   }
+
+  @Post('deliveriesv2')
+  createDeliveryV2(@Body() dto: CreateDeliveryDto): DeliveryResult {
+    return this.logisticsService.createDeliveryV2(dto);
+  }
 }

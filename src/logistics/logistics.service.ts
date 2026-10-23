@@ -33,7 +33,7 @@ export class LogisticsService {
         creator = this.roadLogistics;
         break;
       case 'sea':
-        creator = this.roadLogistics;
+        creator = this.seaLogistics;
         break;
       default:
         throw new BadRequestException('transport must be road or sea');

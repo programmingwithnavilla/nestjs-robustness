@@ -1,15 +1,18 @@
-import { TRANSPORT_VEHICLE_TYPE } from './transport/transport.interface.js';
+import { TransportVehicleType } from './transport/transport.interface.js';
 
 export type TransportType = 'road' | 'sea';
-
+export enum TransportMode {
+  Road = 'road',
+  Sea = 'sea',
+}
 export interface DeliveryInput {
-  transport: TransportType;
+  transport: TransportMode;
   cargo: string;
   destination: string;
 }
 
 export interface DeliveryResult {
-  transport: TRANSPORT_VEHICLE_TYPE;
+  transport: TransportVehicleType;
   cargo: string;
   destination: string;
   status: 'scheduled';

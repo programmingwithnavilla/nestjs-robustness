@@ -5,7 +5,7 @@ import { Injectable } from '@nestjs/common';
 
 @Injectable()
 export class RoadLogisticsCreator extends LogisticsCreator {
-  protected override createDelivery(): Transport {
+  protected override createTransport(): Transport {
     return new TruckV2();
   }
 }

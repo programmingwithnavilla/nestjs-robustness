@@ -1,6 +1,6 @@
 import { DeliveryInput, DeliveryResult } from '../logistics.type.js';
 
-export enum TRANSPORT_VEHICLE_TYPE {
+export enum TransportVehicleType {
   Ship = 'ship',
   Truck = 'truck',
 }

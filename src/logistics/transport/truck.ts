@@ -1,7 +1,7 @@
 import { DeliveryInput, DeliveryResult } from '../logistics.type.js';
 import {
   Transport,
-  TRANSPORT_VEHICLE_TYPE,
+  TransportVehicleType,
   TransportInput,
 } from './transport.interface.js';
 
@@ -10,7 +10,7 @@ export class Truck {
     input: Pick<DeliveryInput, 'cargo' | 'destination'>,
   ): DeliveryResult {
     return {
-      transport: TRANSPORT_VEHICLE_TYPE.Truck,
+      transport: TransportVehicleType.Truck,
       cargo: input.cargo,
       destination: input.destination,
       status: 'scheduled',
@@ -22,8 +22,8 @@ export class TruckV2 implements Transport {
   delivery(input: TransportInput): DeliveryResult {
     return {
       cargo: input.cargo,
-      destination: input.cargo,
-      transport: TRANSPORT_VEHICLE_TYPE.Truck,
+      destination: input.destination,
+      transport: TransportVehicleType.Truck,
       status: 'scheduled',
     };
   }

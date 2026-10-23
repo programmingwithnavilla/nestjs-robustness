@@ -1,10 +1,10 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsNotEmpty, IsString } from 'class-validator';
-import type { TransportType } from '../logistics.type.js';
+import { IsEnum, IsNotEmpty, IsString } from 'class-validator';
+import { TransportMode } from '../logistics.type.js';
 
 export class CreateDeliveryDto {
-  @IsIn(['road', 'sea'])
-  transport!: TransportType;
+  @IsEnum(TransportMode)
+  transport!: TransportMode;
 
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
