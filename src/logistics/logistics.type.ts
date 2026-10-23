@@ -1,3 +1,5 @@
+import { TRANSPORT_VEHICLE_TYPE } from './transport/transport.interface.js';
+
 export type TransportType = 'road' | 'sea';
 
 export interface DeliveryInput {
@@ -7,7 +9,7 @@ export interface DeliveryInput {
 }
 
 export interface DeliveryResult {
-  transport: 'truck' | 'ship';
+  transport: TRANSPORT_VEHICLE_TYPE;
   cargo: string;
   destination: string;
   status: 'scheduled';
