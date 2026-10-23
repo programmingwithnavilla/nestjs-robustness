@@ -1,7 +1,7 @@
 import { DeliveryInput, DeliveryResult } from '../logistics.type.js';
 import {
   Transport,
-  TRANSPORT_VEHICLE_TYPE,
+  TransportVehicleType,
   TransportInput,
 } from './transport.interface.js';
 
@@ -13,7 +13,7 @@ export class Ship {
       cargo: input.cargo,
       destination: input.destination,
       status: 'scheduled',
-      transport: TRANSPORT_VEHICLE_TYPE.Ship,
+      transport: TransportVehicleType.Ship,
     };
   }
 }
@@ -24,7 +24,7 @@ export class ShipV2 implements Transport {
       cargo: input.cargo,
       destination: input.destination,
       status: 'scheduled',
-      transport: TRANSPORT_VEHICLE_TYPE.Ship,
+      transport: TransportVehicleType.Ship,
     };
   }
 }
