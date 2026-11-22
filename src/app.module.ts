@@ -7,6 +7,8 @@ import { AlertsModule } from './alerts/alerts.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { SingeltonModule } from './singelton/singelton.module.js';
 import { ConfigModule } from '@nestjs/config';
+import { ExtTestModule } from './ext-test/ext-test.module.js';
+import { RobutnessModule } from './robutness/robutness.module.js';
 
 @Module({
   imports: [
@@ -15,7 +17,9 @@ import { ConfigModule } from '@nestjs/config';
     NotificationsModule,
     AlertsModule,
     AuthModule,
+    RobutnessModule,
     SingeltonModule,
+    ExtTestModule,
     ConfigModule.forRoot({ isGlobal: true }),
   ],
   controllers: [AppController],
