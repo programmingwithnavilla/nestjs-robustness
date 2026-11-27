@@ -9,6 +9,7 @@ import { SingeltonModule } from './singelton/singelton.module.js';
 import { ConfigModule } from '@nestjs/config';
 import { ExtTestModule } from './ext-test/ext-test.module.js';
 import { RobutnessModule } from './robutness/robutness.module.js';
+import { CircuitBreakerModule } from './circuit-breaker/circuit-breaker.module.js';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { RobutnessModule } from './robutness/robutness.module.js';
     RobutnessModule,
     SingeltonModule,
     ExtTestModule,
+    CircuitBreakerModule,
     ConfigModule.forRoot({ isGlobal: true }),
   ],
   controllers: [AppController],
