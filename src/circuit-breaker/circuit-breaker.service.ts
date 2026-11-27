@@ -10,10 +10,24 @@ export class CircuitBreakerService {
   private failureCount: number = 0;
   private failureThroshould = 5;
   private circuitStatus: CircuitStatus = 'Closed';
-  private countedStatuses = [408, 429, 500, 501, 502, 503];
+  private countedStatuses = [408, 429, 500, 501, 502, 503, 504];
   private openAt: number | null = null;
   private openDurationMs = 5000;
   private halfOpenResourceInFlight = false;
+  private readonly requestTimeoutMS = 5000;
+  private readonly networkFailureCodes = new Set([
+    'ECONNREFUSED',
+    'ECONNRESET',
+    'ETIMEDOUT',
+    'ENOTFOUND',
+    'EAI_AGAIN',
+    'ENETUNREACH',
+    'EHOSTUNREACH',
+    'UND_ERR_CONNECT_TIMEOUT',
+    'UND_ERR_HEADERS_TIMEOUT',
+    'UND_ERR_BODY_TIMEOUT',
+    'UND_ERR_SOCKET',
+  ]);
 
   setSimulatedFailure(enabled: boolean) {
     this.simulateFailure = enabled;
@@ -28,6 +42,29 @@ export class CircuitBreakerService {
     this.failureCount = 0;
   }
 
+  private shouldCountFailure(error: unknown): boolean {
+    if (error instanceof UpstreamHttpError) {
+      return this.countedStatuses.includes(error.status);
+    }
+
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      return true;
+    }
+
+    if (error instanceof TypeError) {
+      const cause = error.cause;
+      if (
+        typeof cause === 'object' &&
+        cause !== null &&
+        'code' in cause &&
+        typeof cause.code === 'string'
+      ) {
+        return this.networkFailureCodes.has(cause.code);
+      }
+    }
+
+    return false;
+  }
   private acquirePermission(): {
     isProbe: boolean;
   } {
@@ -73,8 +110,7 @@ export class CircuitBreakerService {
         this.openCircuit();
       } else if (
         this.circuitStatus === 'Closed' &&
-        error instanceof UpstreamHttpError &&
-        this.countedStatuses.includes(error.status)
+        this.shouldCountFailure(error)
       ) {
         this.failureCount += 1;
         if (this.failureCount >= this.failureThroshould) {
@@ -87,6 +123,16 @@ export class CircuitBreakerService {
     }
   }
   private async getUsersList(): Promise<Users[]> {
+    const controller = new AbortController();
+    const timeoutError = new DOMException(
+      'Upstream Request timed out',
+      'AbortError',
+    );
+
+    const timeoutId = setTimeout(() => {
+      controller.abort(timeoutError);
+    }, this.requestTimeoutMS);
+
     try {
       console.log('get user list');
       const res = this.simulateFailure
@@ -94,7 +140,9 @@ export class CircuitBreakerService {
             status: 408,
             statusText: 'Request Timeout',
           })
-        : await fetch('https://fakestoreapi.com/users');
+        : await fetch('https://fakestoreapi.com/users', {
+            signal: controller.signal,
+          });
       if (!res.ok) {
         throw new UpstreamHttpError(res.status);
       }
@@ -102,8 +150,13 @@ export class CircuitBreakerService {
       console.log('response');
       return response;
     } catch (error) {
+      if (controller.signal.aborted) {
+        throw controller.signal.reason;
+      }
       console.log('in error list');
       throw error;
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 

@@ -13,6 +13,7 @@ export class CircuitBreakerServiceDeprecated {
   private openAt: number | null = null;
   private readonly openDurationMS = 10_000;
   private halfOpenResourceInFlight = false;
+  private readonly requestTimeoutMS = 5_000;
 
   setSimulatedFailure(enabled: boolean): void {
     this.simulateFailure = enabled;
@@ -95,13 +96,22 @@ export class CircuitBreakerServiceDeprecated {
   }
 
   private async getUsersList(): Promise<Users[]> {
+    const controller = new AbortController();
+    const timeoutError = new DOMException('Request timed out', 'AbortError');
+
+    const timeoutId = setTimeout(() => {
+      controller.abort(timeoutError);
+    }, this.requestTimeoutMS);
+
     try {
       const res = this.simulateFailure
         ? new Response(null, {
             status: 408,
             statusText: 'Request Timeout',
           })
-        : await fetch('https://fakestoreapi.com/users');
+        : await fetch('https://fakestoreapi.com/users', {
+            signal: controller.signal,
+          });
       if (!res.ok) {
         throw new UpstreamHttpError(res.status);
       }
@@ -109,7 +119,12 @@ export class CircuitBreakerServiceDeprecated {
       console.log('response');
       return response;
     } catch (error) {
+      if (controller.signal.aborted) {
+        throw controller.signal.reason;
+      }
       throw error;
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
