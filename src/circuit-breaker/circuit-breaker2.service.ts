@@ -12,49 +12,85 @@ export class CircuitBreakerServiceDeprecated {
   private simulateFailure = true;
   private openAt: number | null = null;
   private readonly openDurationMS = 10_000;
+  private halfOpenResourceInFlight = false;
 
   setSimulatedFailure(enabled: boolean): void {
     this.simulateFailure = enabled;
   }
+  private closeCircuit(): void {
+    this.circuitStatus = 'Closed';
+    this.failureCount = 0;
+    this.openAt = null;
+  }
+
   private openCircuit(): void {
     this.circuitStatus = 'Open';
     this.openAt = performance.now();
   }
-  async getUsers() {
-    try {
-      console.log('circuitStatus', this.circuitStatus, this.failureCount);
-      if (this.circuitStatus == 'Open') {
-        if (
-          this.openAt === null ||
-          performance.now() - this.openAt < this.openDurationMS
-        ) {
-          console.log('in error open');
-          throw new ServiceUnavailableException(
-            'Circuit breaker service is open',
-          );
-        }
+  private acquirePermission(): {
+    isProbe: boolean;
+  } {
+    if (this.circuitStatus == 'Open') {
+      if (
+        this.openAt === null ||
+        performance.now() - this.openAt < this.openDurationMS
+      ) {
+        throw new ServiceUnavailableException('Circuit is Open');
       }
       this.circuitStatus = 'HalfOpen';
+    }
+
+    const isProbe = this.circuitStatus === 'HalfOpen';
+
+    if (isProbe) {
+      if (this.halfOpenResourceInFlight) {
+        throw new ServiceUnavailableException(
+          'A recovery probe is already running',
+        );
+      }
+      this.halfOpenResourceInFlight = true;
+    }
+
+    return { isProbe };
+  }
+
+  private recordSuccess(isProbe: boolean): void {
+    if (isProbe) {
+      this.closeCircuit();
+    } else {
+      this.failureCount = 0;
+    }
+  }
+  async getUsers() {
+    console.log('circuitStatus', this.circuitStatus, this.failureCount);
+    const { isProbe } = this.acquirePermission();
+    try {
       const users = await this.retryFetch<Users[]>(
         () => this.getUsersList(),
         1,
       );
-      this.failureCount = 0;
+      this.recordSuccess(isProbe);
       return users;
     } catch (error) {
       console.log('error');
-      if (
+      if (isProbe) {
+        this.openCircuit();
+      } else if (
+        this.circuitStatus === 'Closed' &&
         error instanceof UpstreamHttpError &&
         countedStatuses.includes(error.status)
       ) {
-        console.log('error in catcch');
         this.failureCount += 1;
-        console.log('this.failureCount', this.failureCount);
         if (this.failureCount >= this.failureThreshold) {
           this.openCircuit();
         }
       }
+
       throw error;
+    } finally {
+      if (isProbe) {
+        this.halfOpenResourceInFlight = false;
+      }
     }
   }
 
@@ -82,7 +118,7 @@ export class CircuitBreakerServiceDeprecated {
     maxAttempt: number = 6,
     delay: number = 1000,
   ): Promise<T> {
-    return new Promise((resolve, reject) => {
+    return new Promise<T>((resolve, reject) => {
       const attempt = async (counter: number) => {
         try {
           console.log('attempt');

@@ -2,7 +2,7 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { Users } from '../ext-test/user.interface.js';
 import { UpstreamHttpError } from './upstream-http-error.js';
 import { CircuitStatus } from './circuit-breaker.type.js';
-import { countedStatuses } from './circuit-breaker.utils.js';
+// import { countedStatuses } from './circuit-breaker.utils.js';
 
 @Injectable()
 export class CircuitBreakerService {
@@ -13,6 +13,7 @@ export class CircuitBreakerService {
   private countedStatuses = [408, 429, 500, 501, 502, 503];
   private openAt: number | null = null;
   private openDurationMs = 5000;
+  private halfOpenResourceInFlight = false;
 
   setSimulatedFailure(enabled: boolean) {
     this.simulateFailure = enabled;
@@ -21,25 +22,59 @@ export class CircuitBreakerService {
     this.circuitStatus = 'Open';
     this.openAt = performance.now();
   }
-  async getUsers() {
-    try {
-      if (this.circuitStatus === 'Open') {
-        if (
-          this.openAt === null ||
-          performance.now() - this.openAt < this.openDurationMs
-        )
-          throw new ServiceUnavailableException(
-            'Circuit breaker service is open',
-          );
+  private closeCircuit() {
+    this.circuitStatus = 'Closed';
+    this.openAt = null;
+    this.failureCount = 0;
+  }
+
+  private acquirePermission(): {
+    isProbe: boolean;
+  } {
+    if (this.circuitStatus == 'Open') {
+      if (
+        this.openAt === null ||
+        performance.now() - this.openAt < this.openDurationMs
+      ) {
+        throw new ServiceUnavailableException('Circuit is Open');
       }
       this.circuitStatus = 'HalfOpen';
-      const users = await this.retryFetch(() => this.getUsersList(), 1);
+    }
+
+    const isProbe = this.circuitStatus === 'HalfOpen';
+
+    if (isProbe) {
+      if (this.halfOpenResourceInFlight) {
+        throw new ServiceUnavailableException(
+          'A recovery probe is already running',
+        );
+      }
+      this.halfOpenResourceInFlight = true;
+    }
+
+    return { isProbe };
+  }
+
+  private recordSuccess(isProbe: boolean): void {
+    if (isProbe) {
+      this.closeCircuit();
+    } else if (this.circuitStatus === 'Closed') {
       this.failureCount = 0;
+    }
+  }
+  async getUsers() {
+    const { isProbe } = this.acquirePermission();
+    try {
+      const users = await this.retryFetch(() => this.getUsersList(), 1);
+      this.recordSuccess(isProbe);
       return users;
     } catch (error) {
-      if (
+      if (isProbe) {
+        this.openCircuit();
+      } else if (
+        this.circuitStatus === 'Closed' &&
         error instanceof UpstreamHttpError &&
-        countedStatuses.includes(error.status)
+        this.countedStatuses.includes(error.status)
       ) {
         this.failureCount += 1;
         if (this.failureCount >= this.failureThroshould) {
@@ -47,6 +82,8 @@ export class CircuitBreakerService {
         }
       }
       throw error;
+    } finally {
+      if (isProbe) this.halfOpenResourceInFlight = false;
     }
   }
   private async getUsersList(): Promise<Users[]> {
