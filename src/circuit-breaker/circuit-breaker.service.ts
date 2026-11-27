@@ -13,6 +13,7 @@ export class CircuitBreakerService {
   private countedStatuses = [408, 429, 500, 501, 502, 503, 504];
   private openAt: number | null = null;
   private openDurationMs = 5000;
+  private generation = 0;
   private halfOpenResourceInFlight = false;
   private readonly requestTimeoutMS = 5000;
   private readonly networkFailureCodes = new Set([
@@ -33,10 +34,12 @@ export class CircuitBreakerService {
     this.simulateFailure = enabled;
   }
   private openCircuit() {
+    this.generation++;
     this.circuitStatus = 'Open';
     this.openAt = performance.now();
   }
   private closeCircuit() {
+    this.generation++;
     this.circuitStatus = 'Closed';
     this.openAt = null;
     this.failureCount = 0;
@@ -67,6 +70,7 @@ export class CircuitBreakerService {
   }
   private acquirePermission(): {
     isProbe: boolean;
+    generation: number;
   } {
     if (this.circuitStatus == 'Open') {
       if (
@@ -89,10 +93,13 @@ export class CircuitBreakerService {
       this.halfOpenResourceInFlight = true;
     }
 
-    return { isProbe };
+    return { isProbe, generation: this.generation };
   }
 
-  private recordSuccess(isProbe: boolean): void {
+  private recordSuccess(isProbe: boolean, generation: number): void {
+    if (generation !== this.generation) {
+      return;
+    }
     if (isProbe) {
       this.closeCircuit();
     } else if (this.circuitStatus === 'Closed') {
@@ -100,12 +107,15 @@ export class CircuitBreakerService {
     }
   }
   async getUsers() {
-    const { isProbe } = this.acquirePermission();
+    const { isProbe, generation } = this.acquirePermission();
     try {
       const users = await this.retryFetch(() => this.getUsersList(), 1);
-      this.recordSuccess(isProbe);
+      this.recordSuccess(isProbe, generation);
       return users;
     } catch (error) {
+      if (generation !== this.generation) {
+        throw error;
+      }
       if (isProbe) {
         this.openCircuit();
       } else if (
@@ -126,7 +136,7 @@ export class CircuitBreakerService {
     const controller = new AbortController();
     const timeoutError = new DOMException(
       'Upstream Request timed out',
-      'AbortError',
+      'TimeoutError',
     );
 
     const timeoutId = setTimeout(() => {
