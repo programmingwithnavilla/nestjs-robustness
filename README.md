@@ -44,4 +44,13 @@ npm run start:prod
 
 مستندات: https://docs.nestjs.com/first-steps
 
+## نمونه‌های Singleton و Strategy
 
+شش ماژول مستقل در `src/patterns` قرار دارد و از طریق `PatternsModule` در برنامه فعال است:
+
+| پترن      | basic                          | medium                             | advanced                            |
+| --------- | ------------------------------ | ---------------------------------- | ----------------------------------- |
+| Singleton | نمونه مشترک با `getInstance()` | سرویس مشترک بین دو مصرف‌کننده Nest | کش قابل تنظیم با TTL و lifecycle    |
+| Strategy  | Context و تعویض الگوریتم       | تزریق استراتژی‌ها با Nest DI       | رجیستری قابل گسترش با DynamicModule |
+
+راهنمای ساختار، APIها و افزودن استراتژی: [مستندات پترن‌ها](src/patterns/README.md).

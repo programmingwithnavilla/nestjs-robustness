@@ -10,9 +10,11 @@ import { ConfigModule } from '@nestjs/config';
 import { ExtTestModule } from './ext-test/ext-test.module.js';
 import { RobutnessModule } from './robutness/robutness.module.js';
 import { CircuitBreakerModule } from './circuit-breaker/circuit-breaker.module.js';
+import { PatternsModule } from './patterns/patterns.module.js';
 
 @Module({
   imports: [
+    PatternsModule,
     LogisticsModule,
     NotificationsModule,
     NotificationsModule,
