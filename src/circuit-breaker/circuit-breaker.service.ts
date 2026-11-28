@@ -1,20 +1,13 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { Users } from '../ext-test/user.interface.js';
+import { CircuitBreaker } from '../common/resilience/circuit-breaker/circuit-breaker.js';
+import { CircuitBreakerRejectedError } from '../common/resilience/circuit-breaker/circuit-breaker.error.js';
+import type { Users } from '../ext-test/user.interface.js';
 import { UpstreamHttpError } from './upstream-http-error.js';
-import { CircuitStatus } from './circuit-breaker.type.js';
-// import { countedStatuses } from './circuit-breaker.utils.js';
 
 @Injectable()
 export class CircuitBreakerService {
   private simulateFailure: boolean = true;
-  private failureCount: number = 0;
-  private failureThroshould = 5;
-  private circuitStatus: CircuitStatus = 'Closed';
   private countedStatuses = [408, 429, 500, 501, 502, 503, 504];
-  private openAt: number | null = null;
-  private openDurationMs = 5000;
-  private generation = 0;
-  private halfOpenResourceInFlight = false;
   private readonly requestTimeoutMS = 5000;
   private readonly networkFailureCodes = new Set([
     'ECONNREFUSED',
@@ -29,22 +22,15 @@ export class CircuitBreakerService {
     'UND_ERR_BODY_TIMEOUT',
     'UND_ERR_SOCKET',
   ]);
+  private readonly circuitBreaker = new CircuitBreaker({
+    failureThreshold: 5,
+    openDurationMs: 5000,
+    shouldCountFailure: (error) => this.shouldCountFailure(error),
+  });
 
   setSimulatedFailure(enabled: boolean) {
     this.simulateFailure = enabled;
   }
-  private openCircuit() {
-    this.generation++;
-    this.circuitStatus = 'Open';
-    this.openAt = performance.now();
-  }
-  private closeCircuit() {
-    this.generation++;
-    this.circuitStatus = 'Closed';
-    this.openAt = null;
-    this.failureCount = 0;
-  }
-
   private shouldCountFailure(error: unknown): boolean {
     if (error instanceof UpstreamHttpError) {
       return this.countedStatuses.includes(error.status);
@@ -68,68 +54,16 @@ export class CircuitBreakerService {
 
     return false;
   }
-  private acquirePermission(): {
-    isProbe: boolean;
-    generation: number;
-  } {
-    if (this.circuitStatus == 'Open') {
-      if (
-        this.openAt === null ||
-        performance.now() - this.openAt < this.openDurationMs
-      ) {
-        throw new ServiceUnavailableException('Circuit is Open');
-      }
-      this.circuitStatus = 'HalfOpen';
-    }
-
-    const isProbe = this.circuitStatus === 'HalfOpen';
-
-    if (isProbe) {
-      if (this.halfOpenResourceInFlight) {
-        throw new ServiceUnavailableException(
-          'A recovery probe is already running',
-        );
-      }
-      this.halfOpenResourceInFlight = true;
-    }
-
-    return { isProbe, generation: this.generation };
-  }
-
-  private recordSuccess(isProbe: boolean, generation: number): void {
-    if (generation !== this.generation) {
-      return;
-    }
-    if (isProbe) {
-      this.closeCircuit();
-    } else if (this.circuitStatus === 'Closed') {
-      this.failureCount = 0;
-    }
-  }
-  async getUsers() {
-    const { isProbe, generation } = this.acquirePermission();
+  async getUsers(): Promise<Users[]> {
     try {
-      const users = await this.retryFetch(() => this.getUsersList(), 1);
-      this.recordSuccess(isProbe, generation);
-      return users;
+      return await this.circuitBreaker.execute(() =>
+        this.retryFetch(() => this.getUsersList(), 1),
+      );
     } catch (error) {
-      if (generation !== this.generation) {
-        throw error;
-      }
-      if (isProbe) {
-        this.openCircuit();
-      } else if (
-        this.circuitStatus === 'Closed' &&
-        this.shouldCountFailure(error)
-      ) {
-        this.failureCount += 1;
-        if (this.failureCount >= this.failureThroshould) {
-          this.openCircuit();
-        }
+      if (error instanceof CircuitBreakerRejectedError) {
+        throw new ServiceUnavailableException(error.message);
       }
       throw error;
-    } finally {
-      if (isProbe) this.halfOpenResourceInFlight = false;
     }
   }
   private async getUsersList(): Promise<Users[]> {
@@ -174,8 +108,8 @@ export class CircuitBreakerService {
     fn: () => Promise<T>,
     maxAttempt: number = 3,
     delay: number = 3000,
-  ) {
-    return new Promise((resolve, reject) => {
+  ): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
       const attempt = async (countAttempt: number) => {
         try {
           const res = await fn();
@@ -188,7 +122,7 @@ export class CircuitBreakerService {
           }
         }
       };
-      attempt(maxAttempt);
+      void attempt(maxAttempt);
     });
   }
 }
