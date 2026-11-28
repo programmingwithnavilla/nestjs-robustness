@@ -3,9 +3,18 @@ import { CircuitBreaker } from '../common/resilience/circuit-breaker/circuit-bre
 import { CircuitBreakerRejectedError } from '../common/resilience/circuit-breaker/circuit-breaker.error.js';
 import type { Users } from '../ext-test/user.interface.js';
 import { UpstreamHttpError } from './upstream-http-error.js';
+import { Bulkhead } from '../common/resilience/bulkhead/bulkhead.js';
+import { BulkheadRejectedError } from '../common/resilience/bulkhead/bulkhead.error.js';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 @Injectable()
 export class CircuitBreakerService {
+  private readonly bulkhead = new Bulkhead(2);
+  private readonly circuitBreaker = new CircuitBreaker({
+    failureThreshold: 5,
+    openDurationMs: 5000,
+    shouldCountFailure: (error) => this.shouldCountFailure(error),
+  });
   private simulateFailure: boolean = true;
   private countedStatuses = [408, 429, 500, 501, 502, 503, 504];
   private readonly requestTimeoutMS = 5000;
@@ -22,15 +31,11 @@ export class CircuitBreakerService {
     'UND_ERR_BODY_TIMEOUT',
     'UND_ERR_SOCKET',
   ]);
-  private readonly circuitBreaker = new CircuitBreaker({
-    failureThreshold: 5,
-    openDurationMs: 5000,
-    shouldCountFailure: (error) => this.shouldCountFailure(error),
-  });
 
   setSimulatedFailure(enabled: boolean) {
     this.simulateFailure = enabled;
   }
+
   private shouldCountFailure(error: unknown): boolean {
     if (error instanceof UpstreamHttpError) {
       return this.countedStatuses.includes(error.status);
@@ -56,12 +61,24 @@ export class CircuitBreakerService {
   }
   async getUsers(): Promise<Users[]> {
     try {
-      return await this.circuitBreaker.execute(() =>
-        this.retryFetch(() => this.getUsersList(), 1),
+      // return await this.circuitBreaker.execute(() =>
+      //   this.retryFetch(() => this.getUsersList(), 1),
+      // );
+
+      return await this.bulkhead.execute(() =>
+        this.circuitBreaker.execute(() =>
+          this.retryFetch(() => this.getUsersList(), 1),
+        ),
       );
     } catch (error) {
-      if (error instanceof CircuitBreakerRejectedError) {
-        throw new ServiceUnavailableException(error.message);
+      // if (error instanceof CircuitBreakerRejectedError) {
+      //   throw new ServiceUnavailableException(error.message);
+      // }
+      if (
+        error instanceof BulkheadRejectedError ||
+        error instanceof CircuitBreakerRejectedError
+      ) {
+        throw new ServiceUnavailableException(error);
       }
       throw error;
     }
@@ -104,6 +121,19 @@ export class CircuitBreakerService {
     }
   }
 
+  async bulkheadDemo(): Promise<{ message: string }> {
+    try {
+      return await this.bulkhead.execute(async () => {
+        await sleep(5000);
+        return { message: 'Operation completed' };
+      });
+    } catch (error) {
+      if (error instanceof BulkheadRejectedError) {
+        throw new BulkheadRejectedError();
+      }
+      throw error;
+    }
+  }
   retryFetch<T>(
     fn: () => Promise<T>,
     maxAttempt: number = 3,

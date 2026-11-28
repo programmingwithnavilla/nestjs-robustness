@@ -17,4 +17,9 @@ export class CircuitBreakerController {
 
     return { simulatedFailure: false };
   }
+
+  @Get('bulkhead-demo')
+  bulkheadDemo() {
+    return this.circuitBreakerService.bulkheadDemo();
+  }
 }
