@@ -54,3 +54,9 @@ npm run start:prod
 | Strategy  | Context و تعویض الگوریتم       | تزریق استراتژی‌ها با Nest DI       | رجیستری قابل گسترش با DynamicModule |
 
 راهنمای ساختار، APIها و افزودن استراتژی: [مستندات پترن‌ها](src/patterns/README.md).
+
+## نمونهٔ Event در کلاس و کل اپلیکیشن
+
+دو نمونهٔ قابل اجرا با `POST /events/class/orders` و `POST /events/application/orders` و ورودی `{"product":"book"}` اضافه شده‌اند. اولی emitter خصوصی دارد؛ دومی دو شنونده در ماژول‌های جدا را با bus مشترک Nest خبر می‌کند. واکنش‌ها در ترمینال سرور لاگ می‌شوند.
+
+توضیح قدم‌به‌قدم، دستورات PowerShell و تفاوت `emit` با `emitAsync`: [راهنمای eventها](src/events/README.md).

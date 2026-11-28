@@ -11,9 +11,13 @@ import { ExtTestModule } from './ext-test/ext-test.module.js';
 import { RobutnessModule } from './robutness/robutness.module.js';
 import { CircuitBreakerModule } from './circuit-breaker/circuit-breaker.module.js';
 import { PatternsModule } from './patterns/patterns.module.js';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { EventsModule } from './events/events.module.js';
 
 @Module({
   imports: [
+    EventEmitterModule.forRoot(),
+    EventsModule,
     PatternsModule,
     LogisticsModule,
     NotificationsModule,

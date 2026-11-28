@@ -1,15 +1,22 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { CircuitBreaker } from '../common/resilience/circuit-breaker/circuit-breaker.js';
 import { CircuitBreakerRejectedError } from '../common/resilience/circuit-breaker/circuit-breaker.error.js';
 import type { Users } from '../ext-test/user.interface.js';
 import { UpstreamHttpError } from './upstream-http-error.js';
 import { Bulkhead } from '../common/resilience/bulkhead/bulkhead.js';
+import type { BulkheadObserver } from '../common/resilience/bulkhead/bulkhead.js';
 import { BulkheadRejectedError } from '../common/resilience/bulkhead/bulkhead.error.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 @Injectable()
 export class CircuitBreakerService {
-  private readonly bulkhead = new Bulkhead(2);
+  private readonly logger = new Logger(CircuitBreakerService.name);
+  private readonly bulkhead = new Bulkhead(2, 2);
   private readonly circuitBreaker = new CircuitBreaker({
     failureThreshold: 5,
     openDurationMs: 5000,
@@ -59,31 +66,42 @@ export class CircuitBreakerService {
 
     return false;
   }
-  async getUsers(): Promise<Users[]> {
+  async getUsers(referenceId: string = randomUUID()): Promise<Users[]> {
     try {
-      // return await this.circuitBreaker.execute(() =>
-      //   this.retryFetch(() => this.getUsersList(), 1),
-      // );
-
-      return await this.bulkhead.execute(() =>
-        this.circuitBreaker.execute(() =>
-          this.retryFetch(() => this.getUsersList(), 1),
-        ),
+      return await this.bulkhead.execute(
+        () =>
+          this.circuitBreaker.execute(() =>
+            this.retryFetch(() => this.getUsersList(referenceId), 1),
+          ),
+        this.createBulkheadLogger(referenceId),
+        referenceId,
       );
     } catch (error) {
-      // if (error instanceof CircuitBreakerRejectedError) {
-      //   throw new ServiceUnavailableException(error.message);
-      // }
       if (
         error instanceof BulkheadRejectedError ||
         error instanceof CircuitBreakerRejectedError
       ) {
-        throw new ServiceUnavailableException(error);
+        throw new ServiceUnavailableException({
+          statusCode: 503,
+          message: error.message,
+          referenceId,
+        });
       }
       throw error;
     }
   }
-  private async getUsersList(): Promise<Users[]> {
+  private createBulkheadLogger(referenceId: string): BulkheadObserver {
+    const receivedAt = performance.now();
+
+    return ({ event, activeCount, queueLength }) => {
+      const elapsedMs = Math.round(performance.now() - receivedAt);
+      this.logger.log(
+        `[${referenceId}] ${event} active=${activeCount} queued=${queueLength} elapsedMs=${elapsedMs}`,
+      );
+    };
+  }
+
+  private async getUsersList(referenceId: string): Promise<Users[]> {
     const controller = new AbortController();
     const timeoutError = new DOMException(
       'Upstream Request timed out',
@@ -95,7 +113,7 @@ export class CircuitBreakerService {
     }, this.requestTimeoutMS);
 
     try {
-      console.log('get user list');
+      this.logger.log(`[${referenceId}] upstream request started`);
       const res = this.simulateFailure
         ? new Response(null, {
             status: 408,
@@ -108,28 +126,42 @@ export class CircuitBreakerService {
         throw new UpstreamHttpError(res.status);
       }
       const response = await res.json();
-      console.log('response');
+      this.logger.log(`[${referenceId}] upstream response received`);
       return response;
     } catch (error) {
+      this.logger.warn(
+        `[${referenceId}] upstream failed: ${
+          error instanceof Error ? error.message : 'Unknown error'
+        }`,
+      );
       if (controller.signal.aborted) {
         throw controller.signal.reason;
       }
-      console.log('in error list');
       throw error;
     } finally {
       clearTimeout(timeoutId);
     }
   }
 
-  async bulkheadDemo(): Promise<{ message: string }> {
+  async bulkheadDemo(
+    referenceId: string = randomUUID(),
+  ): Promise<{ referenceId: string; message: string }> {
     try {
-      return await this.bulkhead.execute(async () => {
-        await sleep(5000);
-        return { message: 'Operation completed' };
-      });
+      return await this.bulkhead.execute(
+        async () => {
+          await sleep(2000);
+          return { referenceId, message: 'Operation completed' };
+        },
+        this.createBulkheadLogger(referenceId),
+        referenceId,
+      );
     } catch (error) {
       if (error instanceof BulkheadRejectedError) {
-        throw new BulkheadRejectedError();
+        throw new ServiceUnavailableException({
+          statusCode: 503,
+          message: error.message,
+          referenceId,
+        });
       }
       throw error;
     }
