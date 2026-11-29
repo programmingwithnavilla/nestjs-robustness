@@ -10,7 +10,10 @@ import type { Users } from '../ext-test/user.interface.js';
 import { UpstreamHttpError } from './upstream-http-error.js';
 import { Bulkhead } from '../common/resilience/bulkhead/bulkhead.js';
 import type { BulkheadObserver } from '../common/resilience/bulkhead/bulkhead.js';
-import { BulkheadRejectedError } from '../common/resilience/bulkhead/bulkhead.error.js';
+import {
+  BulkheadRejectedError,
+  BulkheadQueueTimeoutError,
+} from '../common/resilience/bulkhead/bulkhead.error.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 @Injectable()
@@ -79,7 +82,8 @@ export class CircuitBreakerService {
     } catch (error) {
       if (
         error instanceof BulkheadRejectedError ||
-        error instanceof CircuitBreakerRejectedError
+        error instanceof CircuitBreakerRejectedError ||
+        error instanceof BulkheadQueueTimeoutError
       ) {
         throw new ServiceUnavailableException({
           statusCode: 503,
@@ -156,7 +160,10 @@ export class CircuitBreakerService {
         referenceId,
       );
     } catch (error) {
-      if (error instanceof BulkheadRejectedError) {
+      if (
+        error instanceof BulkheadRejectedError ||
+        error instanceof BulkheadQueueTimeoutError
+      ) {
         throw new ServiceUnavailableException({
           statusCode: 503,
           message: error.message,

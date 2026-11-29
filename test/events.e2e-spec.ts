@@ -4,18 +4,20 @@ import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import type { MockInstance } from 'vitest';
 import { EventsModule } from '../src/events/events.module.js';
 import { ApplicationOrdersService } from '../src/events/application-orders.service.js';
 import { ORDER_CREATED } from '../src/events/order-created.event.js';
 
 describe('Class-local and application events (HTTP)', () => {
   const apps: INestApplication<App>[] = [];
+  let logSpy: MockInstance<Logger['log']>;
 
   async function createApp() {
     const context = await Test.createTestingModule({
       imports: [EventEmitterModule.forRoot(), EventsModule],
     }).compile();
-    const app = context.createNestApplication<App>();
+    const app = context.createNestApplication<INestApplication<App>>();
     apps.push(app);
     app.useGlobalPipes(
       new ValidationPipe({
@@ -32,7 +34,9 @@ describe('Class-local and application events (HTTP)', () => {
   }
 
   beforeEach(() => {
-    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    logSpy = vi
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
   });
 
   afterEach(async () => {
@@ -51,16 +55,16 @@ describe('Class-local and application events (HTTP)', () => {
     expect(result.body.orderId).toEqual(expect.any(String));
     expect(result.body.orderId).not.toBe('');
     expect(result.body.product).toBe('Keyboard');
-    expect(Logger.prototype.log).toHaveBeenCalledWith(
+    expect(logSpy).toHaveBeenCalledWith(
       `[class] order.created: ${result.body.orderId}`,
     );
-    expect(Logger.prototype.log).toHaveBeenCalledWith(
+    expect(logSpy).toHaveBeenCalledWith(
       `[class] audit: ${result.body.orderId}`,
     );
-    expect(Logger.prototype.log).not.toHaveBeenCalledWith(
+    expect(logSpy).not.toHaveBeenCalledWith(
       `[application] notification: ${result.body.orderId}`,
     );
-    expect(Logger.prototype.log).not.toHaveBeenCalledWith(
+    expect(logSpy).not.toHaveBeenCalledWith(
       `[application] audit: ${result.body.orderId}`,
     );
     expect(published).not.toHaveBeenCalled();
@@ -84,13 +88,13 @@ describe('Class-local and application events (HTTP)', () => {
       }),
     );
     // This log occurs after an awaited setImmediate in the notification handler.
-    expect(Logger.prototype.log).toHaveBeenCalledWith(
+    expect(logSpy).toHaveBeenCalledWith(
       `[application] notification: ${result.body.orderId}`,
     );
-    expect(Logger.prototype.log).toHaveBeenCalledWith(
+    expect(logSpy).toHaveBeenCalledWith(
       `[application] audit: ${result.body.orderId}`,
     );
-    expect(Logger.prototype.log).not.toHaveBeenCalledWith(
+    expect(logSpy).not.toHaveBeenCalledWith(
       `[class] audit: ${result.body.orderId}`,
     );
   });
@@ -105,22 +109,17 @@ describe('Class-local and application events (HTTP)', () => {
           .send({ product: `Product ${index}` })
           .expect(201);
 
-        const auditMessages = vi
-          .mocked(Logger.prototype.log)
-          .mock.calls.filter(
-            ([message]) =>
-              message === `[${scope}] audit: ${result.body.orderId}`,
-          );
+        const auditMessages = logSpy.mock.calls.filter(
+          ([message]) => message === `[${scope}] audit: ${result.body.orderId}`,
+        );
         expect(auditMessages).toHaveLength(1);
         if (scope === 'application') {
           expect(
-            vi
-              .mocked(Logger.prototype.log)
-              .mock.calls.filter(
-                ([message]) =>
-                  message ===
-                  `[application] notification: ${result.body.orderId}`,
-              ),
+            logSpy.mock.calls.filter(
+              ([message]) =>
+                message ===
+                `[application] notification: ${result.body.orderId}`,
+            ),
           ).toHaveLength(1);
         }
       }
@@ -161,7 +160,7 @@ describe('Class-local and application events (HTTP)', () => {
     'rejects invalid %s requests before publishing an event',
     async (scope) => {
       const { app, published } = await createApp();
-      vi.mocked(Logger.prototype.log).mockClear();
+      logSpy.mockClear();
 
       for (const body of [
         {},
@@ -178,7 +177,7 @@ describe('Class-local and application events (HTTP)', () => {
       }
 
       expect(published).not.toHaveBeenCalled();
-      expect(Logger.prototype.log).not.toHaveBeenCalled();
+      expect(logSpy).not.toHaveBeenCalled();
     },
   );
 
