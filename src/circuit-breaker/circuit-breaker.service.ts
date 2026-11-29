@@ -9,12 +9,12 @@ import { CircuitBreakerRejectedError } from '../common/resilience/circuit-breake
 import type { Users } from '../ext-test/user.interface.js';
 import { UpstreamHttpError } from './upstream-http-error.js';
 import { Bulkhead } from '../common/resilience/bulkhead/bulkhead.js';
-import type { BulkheadObserver } from '../common/resilience/bulkhead/bulkhead.js';
 import {
   BulkheadRejectedError,
   BulkheadQueueTimeoutError,
 } from '../common/resilience/bulkhead/bulkhead.error.js';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { BulkheadObserver } from '../common/resilience/bulkhead/bulkhead.type.js';
 
 @Injectable()
 export class CircuitBreakerService {
@@ -69,15 +69,19 @@ export class CircuitBreakerService {
 
     return false;
   }
-  async getUsers(referenceId: string = randomUUID()): Promise<Users[]> {
+  async getUsers(
+    referenceId: string = randomUUID(),
+    signal?: AbortSignal,
+  ): Promise<Users[]> {
     try {
       return await this.bulkhead.execute(
         () =>
           this.circuitBreaker.execute(() =>
-            this.retryFetch(() => this.getUsersList(referenceId), 1),
+            this.retryFetch(() => this.getUsersList(referenceId, signal), 1),
           ),
         this.createBulkheadLogger(referenceId),
         referenceId,
+        signal,
       );
     } catch (error) {
       if (
@@ -105,8 +109,14 @@ export class CircuitBreakerService {
     };
   }
 
-  private async getUsersList(referenceId: string): Promise<Users[]> {
+  private async getUsersList(
+    referenceId: string,
+    signal?: AbortSignal,
+  ): Promise<Users[]> {
     const controller = new AbortController();
+    const requestSignal = signal
+      ? AbortSignal.any([signal, controller.signal])
+      : controller.signal;
     const timeoutError = new DOMException(
       'Upstream Request timed out',
       'TimeoutError',
@@ -117,6 +127,7 @@ export class CircuitBreakerService {
     }, this.requestTimeoutMS);
 
     try {
+      requestSignal.throwIfAborted();
       this.logger.log(`[${referenceId}] upstream request started`);
       const res = this.simulateFailure
         ? new Response(null, {
@@ -124,7 +135,7 @@ export class CircuitBreakerService {
             statusText: 'Request Timeout',
           })
         : await fetch('https://fakestoreapi.com/users', {
-            signal: controller.signal,
+            signal: requestSignal,
           });
       if (!res.ok) {
         throw new UpstreamHttpError(res.status);
@@ -138,8 +149,8 @@ export class CircuitBreakerService {
           error instanceof Error ? error.message : 'Unknown error'
         }`,
       );
-      if (controller.signal.aborted) {
-        throw controller.signal.reason;
+      if (requestSignal.aborted) {
+        throw requestSignal.reason;
       }
       throw error;
     } finally {
@@ -149,15 +160,22 @@ export class CircuitBreakerService {
 
   async bulkheadDemo(
     referenceId: string = randomUUID(),
+    signal?: AbortSignal,
   ): Promise<{ referenceId: string; message: string }> {
     try {
       return await this.bulkhead.execute(
         async () => {
-          await sleep(2000);
+          try {
+            await sleep(2000, undefined, { signal });
+          } catch (error) {
+            signal?.throwIfAborted();
+            throw error;
+          }
           return { referenceId, message: 'Operation completed' };
         },
         this.createBulkheadLogger(referenceId),
         referenceId,
+        signal,
       );
     } catch (error) {
       if (

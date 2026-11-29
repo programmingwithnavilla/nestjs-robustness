@@ -2,39 +2,12 @@ import {
   BulkheadRejectedError,
   BulkheadQueueTimeoutError,
 } from './bulkhead.error.js';
-
-export interface BulkheadEvent {
-  readonly event:
-    | 'received'
-    | 'queued'
-    | 'acquired'
-    | 'started'
-    | 'completed'
-    | 'failed'
-    | 'rejected'
-    | 'handoff'
-    | 'released'
-    | 'queue_timeout';
-
-  readonly activeCount: number;
-  readonly queueLength: number;
-}
-
-export type BulkheadObserver = (event: BulkheadEvent) => void;
-
-interface BulkheadTrace {
-  readonly referenceId: string;
-  readonly receivedAt: number;
-  readonly onEvent?: BulkheadObserver;
-}
-
-interface QueueEntry {
-  readonly resolve: () => void;
-  readonly reject: (error: Error) => void;
-  readonly timeoutId: ReturnType<typeof setTimeout>;
-  readonly expireAt: number;
-  readonly trace: BulkheadTrace;
-}
+import {
+  QueueEntry,
+  BulkheadObserver,
+  BulkheadTrace,
+  BulkheadEvent,
+} from './bulkhead.type.js';
 
 export class Bulkhead {
   private activeCount = 0;
@@ -69,23 +42,27 @@ export class Bulkhead {
     operation: () => Promise<T>,
     onEvent?: BulkheadObserver,
     referenceId?: string,
+    signal?: AbortSignal,
   ): Promise<T> {
     const trace: BulkheadTrace = {
       referenceId: referenceId ?? `BULK-${++this.referenceSequence}`,
       receivedAt: performance.now(),
       onEvent,
+      signal,
     };
 
     this.emit('received', trace);
     await this.acquire(trace);
 
     try {
+      trace.signal?.throwIfAborted();
       this.emit('started', trace);
       const result = await operation();
       this.emit('completed', trace);
       return result;
     } catch (error) {
-      this.emit('failed', trace);
+      const cancelled = trace.signal?.aborted && error === trace.signal.reason;
+      this.emit(cancelled ? 'cancelled' : 'failed', trace);
       throw error;
     } finally {
       this.release(trace);
@@ -93,6 +70,10 @@ export class Bulkhead {
   }
 
   private async acquire(trace: BulkheadTrace): Promise<void> {
+    if (trace.signal?.aborted) {
+      this.emit('cancelled', trace);
+      trace.signal.throwIfAborted();
+    }
     if (this.activeCount < this.maxConcurrency) {
       this.activeCount++;
       this.emit('acquired', trace);
@@ -110,24 +91,57 @@ export class Bulkhead {
         reject,
         trace,
         expireAt: performance.now() + this.queueTimeoutMs,
+        onAbort: () => {
+          if (!this.removeEntry(entry)) {
+            return;
+          }
+          this.emit('cancelled', trace);
+          reject(trace.signal?.reason);
+        },
         timeoutId: setTimeout(() => {
-          const index = this.queue.indexOf(entry);
-          if (index === -1) return;
-          this.queue.splice(index, 1);
+          if (!this.removeEntry(entry)) {
+            return;
+          }
           this.emit('queue_timeout', trace);
+
           reject(new BulkheadQueueTimeoutError(this.queueTimeoutMs));
         }, this.queueTimeoutMs),
       };
 
       this.queue.push(entry);
+      trace.signal?.addEventListener('abort', entry.onAbort, { once: true });
       this.emit('queued', trace);
+      if (trace.signal?.aborted) {
+        entry.onAbort();
+      }
     });
   }
 
+  private cleanupEntry(entry: QueueEntry): void {
+    clearTimeout(entry.timeoutId);
+    entry.trace.signal?.removeEventListener('abort', entry.onAbort);
+  }
+
+  private removeEntry(entry: QueueEntry): boolean {
+    const index = this.queue.indexOf(entry);
+
+    if (index === -1) return false;
+
+    this.queue.splice(index, 1);
+    this.cleanupEntry(entry);
+
+    return true;
+  }
   private release(trace: BulkheadTrace): void {
     let next = this.queue.shift();
     while (next) {
-      clearTimeout(next.timeoutId);
+      this.cleanupEntry(next);
+      if (next.trace.signal?.aborted) {
+        this.emit('cancelled', next.trace);
+        next.reject(next.trace.signal.reason);
+        next = this.queue.shift();
+        continue;
+      }
       if (performance.now() < next.expireAt) {
         this.emit('handoff', trace);
         this.emit('acquired', next.trace);

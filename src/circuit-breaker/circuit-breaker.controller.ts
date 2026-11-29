@@ -9,9 +9,10 @@ export class CircuitBreakerController {
 
   constructor(private readonly circuitBreakerService: CircuitBreakerService) {}
   @Get()
-  async getUser(@Res({ passthrough: true }) response: Response) {
-    const referenceId = this.createReferenceId(response);
-    return await this.circuitBreakerService.getUsers(referenceId);
+  getUser(@Res({ passthrough: true }) response: Response) {
+    return this.runWithRequestSignal(response, (referenceId, signal) =>
+      this.circuitBreakerService.getUsers(referenceId, signal),
+    );
   }
 
   @Post('simulation/recover')
@@ -23,8 +24,43 @@ export class CircuitBreakerController {
 
   @Get('bulkhead-demo')
   bulkheadDemo(@Res({ passthrough: true }) response: Response) {
+    return this.runWithRequestSignal(response, (referenceId, signal) =>
+      this.circuitBreakerService.bulkheadDemo(referenceId, signal),
+    );
+  }
+
+  private async runWithRequestSignal<T>(
+    response: Response,
+    operation: (referenceId: string, signal: AbortSignal) => Promise<T>,
+  ): Promise<T | undefined> {
     const referenceId = this.createReferenceId(response);
-    return this.circuitBreakerService.bulkheadDemo(referenceId);
+    const controller = new AbortController();
+    const onClose = (): void => {
+      if (!response.writableEnded) {
+        controller.abort(
+          new DOMException('HTTP client disconnected', 'AbortError'),
+        );
+      }
+    };
+
+    response.once('close', onClose);
+
+    try {
+      if (response.destroyed) onClose();
+      return await operation(referenceId, controller.signal);
+    } catch (error) {
+      if (
+        response.destroyed &&
+        controller.signal.aborted &&
+        error === controller.signal.reason
+      ) {
+        // The client has gone away; there is no HTTP response left to send.
+        return undefined;
+      }
+      throw error;
+    } finally {
+      response.off('close', onClose);
+    }
   }
 
   private createReferenceId(response: Response): string {
