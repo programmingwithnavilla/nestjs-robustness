@@ -13,6 +13,7 @@ import { PatternsModule } from './patterns/patterns.module.js';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { EventsModule } from './events/events.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { LoggerModule } from './logger/logger.module.js';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { AuthModule } from './auth/auth.module.js';
     LogisticsModule,
     NotificationsModule,
     NotificationsModule,
+    LoggerModule,
     AlertsModule,
     AuthModule,
     RobutnessModule,
