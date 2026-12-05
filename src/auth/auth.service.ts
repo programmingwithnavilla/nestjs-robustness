@@ -1,8 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class AuthService {
+  private user: Map<string, unknown> = new Map();
   signup(email: string) {
     console.log('email', email);
+    if (this.user.has(email))
+      throw new ConflictException('Email already exsits');
+    const newUser = { id: randomUUID(), email: email };
+    this.user.set(email, newUser);
+    return newUser;
   }
 }

@@ -12,7 +12,6 @@ import { CircuitBreakerModule } from './circuit-breaker/circuit-breaker.module.j
 import { PatternsModule } from './patterns/patterns.module.js';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { EventsModule } from './events/events.module.js';
-import { LoggerModule } from './logger/logger.module.js';
 import { AuthModule } from './auth/auth.module.js';
 
 @Module({
@@ -25,7 +24,6 @@ import { AuthModule } from './auth/auth.module.js';
     NotificationsModule,
     AlertsModule,
     AuthModule,
-    LoggerModule,
     RobutnessModule,
     SingeltonModule,
     ExtTestModule,

@@ -7,6 +7,6 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
   @Post('signup')
   signup(@Body() input: SignupDto) {
-    this.authService.signup(input.email);
+    return this.authService.signup(input.email);
   }
 }
