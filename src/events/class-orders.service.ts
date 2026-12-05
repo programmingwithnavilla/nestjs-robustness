@@ -21,6 +21,7 @@ export class ClassOrdersService implements OnModuleDestroy {
 
   create(input: CreateOrderDto): OrderCreatedEvent {
     // Simulated creation: this teaching example does not use a database.
+    console.log('create order class service');
     const event = new OrderCreatedEvent(randomUUID(), input.product);
     this.logger.log(`[class] order.created: ${event.orderId}`);
     this.events.emit(ORDER_CREATED, event);

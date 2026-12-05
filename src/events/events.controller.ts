@@ -27,6 +27,7 @@ export class EventsController {
 
   @Post('application/orders')
   createApplicationOrder(@Body(orderBodyPipe) input: CreateOrderDto) {
+    console.log('controller start');
     return this.applicationOrders.create(input);
   }
 }

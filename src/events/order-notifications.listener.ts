@@ -9,6 +9,7 @@ export class OrderNotificationsListener {
 
   @OnEvent(ORDER_CREATED, { suppressErrors: false })
   async handleOrderCreated(event: OrderCreatedEvent): Promise<void> {
+    console.log('handleOrderCreated');
     // Simulate async I/O. No real email or notification is sent.
     await setImmediate();
     this.logger.log(`[application] notification: ${event.orderId}`);
