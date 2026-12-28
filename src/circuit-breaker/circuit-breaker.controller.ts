@@ -1,28 +1,54 @@
-import { Controller, Get, Post, Res } from '@nestjs/common';
+import {
+  Controller,
+  DefaultValuePipe,
+  Get,
+  HttpCode,
+  Inject,
+  ParseBoolPipe,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import { CircuitBreakerService } from './circuit-breaker.service.js';
-// import { CircuitBreakerService } from './circuit-breaker2.service.js';
 
-@Controller('test-circuit')
+@Controller()
 export class CircuitBreakerController {
   private referenceSequence = 0;
 
-  constructor(private readonly circuitBreakerService: CircuitBreakerService) {}
-  @Get()
+  constructor(
+    @Inject(CircuitBreakerService)
+    private readonly circuitBreakerService: CircuitBreakerService,
+  ) {}
+
+  @Get('resilience/circuit-breaker')
+  getCircuitStatus() {
+    return this.circuitBreakerService.getDemoCircuitStatus();
+  }
+
+  @Post('resilience/circuit-breaker')
+  @HttpCode(200)
+  executeCircuitDemo(
+    @Query('fail', new DefaultValuePipe(false), ParseBoolPipe) fail: unknown,
+  ) {
+    return this.circuitBreakerService.executeDemo(fail === true);
+  }
+
+  @Get('test-circuit')
   getUser(@Res({ passthrough: true }) response: Response) {
     return this.runWithRequestSignal(response, (referenceId, signal) =>
       this.circuitBreakerService.getUsers(referenceId, signal),
     );
   }
 
-  @Post('simulation/recover')
+  @Post('test-circuit/simulation/recover')
   recoverSimulation() {
     this.circuitBreakerService.setSimulatedFailure(false);
 
     return { simulatedFailure: false };
   }
 
-  @Get('bulkhead-demo')
+  @Get('test-circuit/bulkhead-demo')
   bulkheadDemo(@Res({ passthrough: true }) response: Response) {
     return this.runWithRequestSignal(response, (referenceId, signal) =>
       this.circuitBreakerService.bulkheadDemo(referenceId, signal),

@@ -8,7 +8,7 @@ import { SingeltonModule } from './singelton/singelton.module.js';
 import { ConfigModule } from '@nestjs/config';
 import { ExtTestModule } from './ext-test/ext-test.module.js';
 import { RobutnessModule } from './robutness/robutness.module.js';
-import { CircuitBreakerModule } from './circuit-breaker/circuit-breaker.module.js';
+import { ResilienceModule } from './resilience/resilience.module.js';
 import { PatternsModule } from './patterns/patterns.module.js';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { EventsModule } from './events/events.module.js';
@@ -29,7 +29,7 @@ import { LoggerModule } from './logger/logger.module.js';
     RobutnessModule,
     SingeltonModule,
     ExtTestModule,
-    CircuitBreakerModule,
+    ResilienceModule,
     ConfigModule.forRoot({ isGlobal: true }),
   ],
   controllers: [AppController],

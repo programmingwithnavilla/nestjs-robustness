@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -15,6 +16,8 @@ import {
 } from '../common/resilience/bulkhead/bulkhead.error.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { BulkheadObserver } from '../common/resilience/bulkhead/bulkhead.type.js';
+import { withTimeout } from '../common/resilience/timeout/timeout.js';
+import { TimeoutError } from '../common/resilience/timeout/timeout.error.js';
 
 @Injectable()
 export class CircuitBreakerService {
@@ -24,6 +27,11 @@ export class CircuitBreakerService {
     failureThreshold: 5,
     openDurationMs: 5000,
     shouldCountFailure: (error) => this.shouldCountFailure(error),
+  });
+  private readonly demoCircuitBreaker = new CircuitBreaker({
+    failureThreshold: 3,
+    openDurationMs: 2_000,
+    shouldCountFailure: (error) => error instanceof UpstreamHttpError,
   });
   private simulateFailure: boolean = true;
   private countedStatuses = [408, 429, 500, 501, 502, 503, 504];
@@ -46,12 +54,46 @@ export class CircuitBreakerService {
     this.simulateFailure = enabled;
   }
 
+  getDemoCircuitStatus() {
+    return this.demoCircuitBreaker.getSnapshot();
+  }
+
+  async executeDemo(fail: boolean) {
+    try {
+      const value = await this.demoCircuitBreaker.execute(async () => {
+        if (fail) {
+          throw new UpstreamHttpError(503);
+        }
+        return 'Demo operation succeeded';
+      });
+      return { value, circuit: this.getDemoCircuitStatus() };
+    } catch (error) {
+      const circuit = this.getDemoCircuitStatus();
+      if (error instanceof CircuitBreakerRejectedError) {
+        throw new ServiceUnavailableException(
+          { message: error.message, circuit },
+          { cause: error },
+        );
+      }
+      if (error instanceof UpstreamHttpError) {
+        throw new BadGatewayException(
+          { message: error.message, circuit },
+          { cause: error },
+        );
+      }
+      throw error;
+    }
+  }
+
   private shouldCountFailure(error: unknown): boolean {
     if (error instanceof UpstreamHttpError) {
       return this.countedStatuses.includes(error.status);
     }
 
-    if (error instanceof DOMException && error.name === 'TimeoutError') {
+    if (
+      error instanceof TimeoutError ||
+      (error instanceof DOMException && error.name === 'TimeoutError')
+    ) {
       return true;
     }
 
@@ -77,7 +119,7 @@ export class CircuitBreakerService {
       return await this.bulkhead.execute(
         () =>
           this.circuitBreaker.execute(() =>
-            this.retryFetch(() => this.getUsersList(referenceId, signal), 1),
+            this.getUsersList(referenceId, signal),
           ),
         this.createBulkheadLogger(referenceId),
         referenceId,
@@ -113,48 +155,34 @@ export class CircuitBreakerService {
     referenceId: string,
     signal?: AbortSignal,
   ): Promise<Users[]> {
-    const controller = new AbortController();
-    const requestSignal = signal
-      ? AbortSignal.any([signal, controller.signal])
-      : controller.signal;
-    const timeoutError = new DOMException(
-      'Upstream Request timed out',
-      'TimeoutError',
-    );
-
-    const timeoutId = setTimeout(() => {
-      controller.abort(timeoutError);
-    }, this.requestTimeoutMS);
-
     try {
-      requestSignal.throwIfAborted();
-      this.logger.log(`[${referenceId}] upstream request started`);
-      const res = this.simulateFailure
-        ? new Response(null, {
-            status: 408,
-            statusText: 'Request Timeout',
-          })
-        : await fetch('https://fakestoreapi.com/users', {
-            signal: requestSignal,
-          });
-      if (!res.ok) {
-        throw new UpstreamHttpError(res.status);
-      }
-      const response = await res.json();
-      this.logger.log(`[${referenceId}] upstream response received`);
-      return response;
+      return await withTimeout<Users[]>(
+        async (requestSignal) => {
+          this.logger.log(`[${referenceId}] upstream request started`);
+          const res = this.simulateFailure
+            ? new Response(null, {
+                status: 408,
+                statusText: 'Request Timeout',
+              })
+            : await fetch('https://fakestoreapi.com/users', {
+                signal: requestSignal,
+              });
+          if (!res.ok) {
+            throw new UpstreamHttpError(res.status);
+          }
+          const response: Users[] = await res.json();
+          this.logger.log(`[${referenceId}] upstream response received`);
+          return response;
+        },
+        { timeoutMs: this.requestTimeoutMS, signal },
+      );
     } catch (error) {
       this.logger.warn(
         `[${referenceId}] upstream failed: ${
           error instanceof Error ? error.message : 'Unknown error'
         }`,
       );
-      if (requestSignal.aborted) {
-        throw requestSignal.reason;
-      }
       throw error;
-    } finally {
-      clearTimeout(timeoutId);
     }
   }
 
@@ -190,26 +218,5 @@ export class CircuitBreakerService {
       }
       throw error;
     }
-  }
-  retryFetch<T>(
-    fn: () => Promise<T>,
-    maxAttempt: number = 3,
-    delay: number = 3000,
-  ): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      const attempt = async (countAttempt: number) => {
-        try {
-          const res = await fn();
-          resolve(res);
-        } catch (error) {
-          if (countAttempt <= 1) {
-            reject(error);
-          } else {
-            setTimeout(() => attempt(countAttempt - 1), delay);
-          }
-        }
-      };
-      void attempt(maxAttempt);
-    });
   }
 }
