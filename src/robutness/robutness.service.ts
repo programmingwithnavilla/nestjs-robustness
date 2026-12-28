@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Users } from '../ext-test/user.interface.js';
+import type { Users } from '../common/types/user.interface.js';
 
 @Injectable()
 export class RobutnessService {

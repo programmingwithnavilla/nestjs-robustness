@@ -44,19 +44,6 @@ npm run start:prod
 
 مستندات: https://docs.nestjs.com/first-steps
 
-## نمونه‌های Singleton و Strategy
+## الگوهای Resilience
 
-شش ماژول مستقل در `src/patterns` قرار دارد و از طریق `PatternsModule` در برنامه فعال است:
-
-| پترن      | basic                          | medium                             | advanced                            |
-| --------- | ------------------------------ | ---------------------------------- | ----------------------------------- |
-| Singleton | نمونه مشترک با `getInstance()` | سرویس مشترک بین دو مصرف‌کننده Nest | کش قابل تنظیم با TTL و lifecycle    |
-| Strategy  | Context و تعویض الگوریتم       | تزریق استراتژی‌ها با Nest DI       | رجیستری قابل گسترش با DynamicModule |
-
-راهنمای ساختار، APIها و افزودن استراتژی: [مستندات پترن‌ها](src/patterns/README.md).
-
-## نمونهٔ Event در کلاس و کل اپلیکیشن
-
-دو نمونهٔ قابل اجرا با `POST /events/class/orders` و `POST /events/application/orders` و ورودی `{"product":"book"}` اضافه شده‌اند. اولی emitter خصوصی دارد؛ دومی دو شنونده در ماژول‌های جدا را با bus مشترک Nest خبر می‌کند. واکنش‌ها در ترمینال سرور لاگ می‌شوند.
-
-توضیح قدم‌به‌قدم، دستورات PowerShell و تفاوت `emit` با `emitAsync`: [راهنمای eventها](src/events/README.md).
+الگوها در `src/common/resilience` قرار دارند و از طریق `ResilienceModule` قابل آزمایش هستند. [راهنمای endpointها](src/resilience/README.md).

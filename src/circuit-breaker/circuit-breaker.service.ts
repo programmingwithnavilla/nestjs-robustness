@@ -7,7 +7,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { CircuitBreaker } from '../common/resilience/circuit-breaker/circuit-breaker.js';
 import { CircuitBreakerRejectedError } from '../common/resilience/circuit-breaker/circuit-breaker.error.js';
-import type { Users } from '../ext-test/user.interface.js';
+import type { Users } from '../common/types/user.interface.js';
 import { UpstreamHttpError } from './upstream-http-error.js';
 import { Bulkhead } from '../common/resilience/bulkhead/bulkhead.js';
 import {
