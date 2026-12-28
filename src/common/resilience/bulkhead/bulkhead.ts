@@ -2,7 +2,7 @@ import {
   BulkheadRejectedError,
   BulkheadQueueTimeoutError,
 } from './bulkhead.error.js';
-import {
+import type {
   QueueEntry,
   BulkheadObserver,
   BulkheadTrace,
@@ -23,8 +23,8 @@ export class Bulkhead {
       throw new RangeError('maxConcurrency must be a positive safe integer');
     }
 
-    if (!Number.isSafeInteger(maxQueueSize) || maxQueueSize < 1) {
-      throw new RangeError('maxQueueSize must be a positive safe integer');
+    if (!Number.isSafeInteger(maxQueueSize) || maxQueueSize < 0) {
+      throw new RangeError('maxQueueSize must be a non-negative safe integer');
     }
 
     if (

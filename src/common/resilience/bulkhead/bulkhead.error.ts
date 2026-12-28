@@ -7,7 +7,7 @@ export class BulkheadRejectedError extends Error {
 
 export class BulkheadQueueTimeoutError extends Error {
   constructor(readonly timeoutMS: number) {
-    super(`Bulkhead queue wait time out after ${timeoutMS}ms`);
+    super(`Bulkhead queue wait timed out after ${timeoutMS} ms`);
     this.name = 'BulkheadQueueTimeoutError';
   }
 }

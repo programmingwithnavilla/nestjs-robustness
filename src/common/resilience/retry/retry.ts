@@ -1,4 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { ExponentialBackoff } from '../exponential-backoff/exponential-backoff.js';
+import { runWithSignal } from '../timeout/timeout.js';
 import { RetryTimeoutError } from './retry.error.js';
 import { resolveRetryPolicy } from './retry.policy.js';
 import type {
@@ -7,37 +9,18 @@ import type {
   RetryOptions,
 } from './retry.type.js';
 
-async function runWithSignal<T>(
-  operation: RetryOperation<T>,
-  signal: AbortSignal,
-): Promise<T> {
-  signal.throwIfAborted();
-
-  let onAbort: () => void = () => undefined;
-
-  const aborted = new Promise<never>((_, reject) => {
-    onAbort = () => reject(signal.reason);
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-
-  try {
-    return await Promise.race([
-      Promise.resolve().then(() => {
-        signal.throwIfAborted();
-        return operation(signal);
-      }),
-      aborted,
-    ]);
-  } finally {
-    signal.removeEventListener('abort', onAbort);
-  }
-}
-
+/** Operations should honor cancellation and be safe to repeat after a failed attempt. */
 export async function retry<T>(
   operation: RetryOperation<T>,
   options: RetryOptions,
 ): Promise<T> {
   const policy = resolveRetryPolicy(options);
+  const backoff = new ExponentialBackoff({
+    baseDelayMs: policy.baseDelayMs,
+    maxDelayMs: policy.maxDelayMs,
+    jitter: options.jitter,
+    random: options.random,
+  });
 
   options.signal?.throwIfAborted();
 
@@ -123,12 +106,7 @@ export async function retry<T>(
         clearTimeout(attemptTimer);
       }
 
-      const backoffCap = Math.min(
-        policy.maxDelayMs,
-        policy.baseDelayMs * 2 ** Math.min(attempt - 1, 31),
-      );
-
-      const jitterMs = Math.floor(Math.random() * (backoffCap + 1));
+      const jitterMs = backoff.delayFor(attempt);
 
       const minimumDelayMs = options.getMinimumDelayMs?.(failure, context) ?? 0;
 

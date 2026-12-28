@@ -1,6 +1,7 @@
 import { CircuitBreakerRejectedError } from './circuit-breaker.error.js';
 import type {
   CircuitBreakerOptions,
+  CircuitBreakerSnapshot,
   CircuitStatus,
 } from './circuit-breaker.type.js';
 
@@ -16,6 +17,38 @@ export class CircuitBreaker {
   constructor(private readonly options: CircuitBreakerOptions) {
     this.failureThreshold = options.failureThreshold ?? 5;
     this.openDurationMs = options.openDurationMs ?? 5000;
+
+    if (
+      !Number.isSafeInteger(this.failureThreshold) ||
+      this.failureThreshold < 1
+    ) {
+      throw new RangeError('failureThreshold must be a positive safe integer');
+    }
+    if (!Number.isSafeInteger(this.openDurationMs) || this.openDurationMs < 0) {
+      throw new RangeError(
+        'openDurationMs must be a non-negative safe integer',
+      );
+    }
+    if (typeof options.shouldCountFailure !== 'function') {
+      throw new TypeError('shouldCountFailure must be a function');
+    }
+  }
+
+  getSnapshot(): CircuitBreakerSnapshot {
+    return {
+      status: this.circuitStatus,
+      failureCount: this.failureCount,
+      retryAfterMs:
+        this.openAt === null
+          ? 0
+          : Math.max(
+              0,
+              Math.ceil(
+                this.openDurationMs - (performance.now() - this.openAt),
+              ),
+            ),
+      probeInFlight: this.halfOpenResourceInFlight,
+    };
   }
 
   async execute<T>(operation: () => Promise<T>): Promise<T> {

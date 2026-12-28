@@ -1,3 +1,5 @@
+import type { JitterStrategy } from '../exponential-backoff/exponential-backoff.type.js';
+
 export type RetryOperation<T> = (signal: AbortSignal) => Promise<T>;
 
 export interface RetryContext {
@@ -17,6 +19,8 @@ export interface RetryOptions {
 
   readonly baseDelayMs?: number;
   readonly maxDelayMs?: number;
+  readonly jitter?: JitterStrategy;
+  readonly random?: () => number;
 
   readonly signal?: AbortSignal;
 
